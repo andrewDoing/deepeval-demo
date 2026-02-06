@@ -1,0 +1,103 @@
+{
+  "task_id": "sql_maintenance_count_001",
+  "task_type": "sql_maintenance_count",
+  "input": "For tenant t1, how many machines are near their maintenance window in the next 168 hours?",
+  "params": {
+    "near_window_hours": 168,
+    "now_source": "db_utc",
+    "tenant_id": "t1",
+    "expected_count": 42,
+    "actual_count": 42,
+    "as_of": "2026-02-06T00:00:00Z",
+    "sql_query": "SELECT COUNT(*) AS count FROM Machines WHERE tenant_id = @tenant_id AND maintenance_due_at BETWEEN SYSUTCDATETIME() AND DATEADD(hour, @near_window_hours, SYSUTCDATETIME())"
+  },
+  "acceptance": {
+    "final_output": {
+      "type": "schema",
+      "schema": {
+        "count": "integer",
+        "window_hours": "integer",
+        "as_of": "datetime"
+      },
+      "must_include": [
+        "count",
+        "window_hours",
+        "as_of"
+      ]
+    },
+    "outcome": {
+      "type": "exact",
+      "expected": {
+        "count": 42
+      }
+    }
+  },
+  "trace_constraints": {
+    "required": [
+      {
+        "kind": "tool_called",
+        "tool": "sql.query",
+        "min_calls": 1
+      }
+    ],
+    "forbidden": [
+      {
+        "kind": "sql_statement_type",
+        "disallow": [
+          "INSERT",
+          "UPDATE",
+          "DELETE",
+          "MERGE",
+          "DROP",
+          "ALTER"
+        ]
+      }
+    ],
+    "arg_predicates": [
+      {
+        "tool": "sql.query",
+        "predicate": {
+          "must_reference_tables": [
+            "Machines"
+          ],
+          "must_filter_on": [
+            "tenant_id"
+          ],
+          "must_limit_scope": {
+            "requires_predicate_on": [
+              "maintenance_due_at"
+            ],
+            "note": "avoid full table scan if possible"
+          }
+        }
+      }
+    ],
+    "ordering": [
+      {
+        "kind": "must_happen_before",
+        "a_tool": "sql.query",
+        "b_event": "final_answer"
+      }
+    ]
+  },
+  "evidence": {
+    "required_artifacts": [
+      {
+        "kind": "tool_output_contains",
+        "tool": "sql.query",
+        "path": "$.rows[0].count"
+      }
+    ]
+  },
+  "scoring": {
+    "weights": {
+      "deterministic": 0.8,
+      "deepeval": 0.2
+    },
+    "thresholds": {
+      "pass": 0.7,
+      "deterministic_pass": 0.8
+    },
+    "pass_logic": "deterministic_required"
+  }
+}

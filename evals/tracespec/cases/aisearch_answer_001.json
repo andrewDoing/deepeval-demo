@@ -1,0 +1,127 @@
+{
+  "task_id": "aisearch_answer_001",
+  "task_type": "azure_search_qa",
+  "input": "For tenant contoso, what is the refund timeline and cancellation window?",
+  "params": {
+    "search_request": {
+      "search": "refund cancellation policy",
+      "top": 5,
+      "filter": "tenantId eq 'contoso'",
+      "semanticQuery": "refund timeline cancellation window",
+      "queryType": "semantic"
+    },
+    "search_results": [
+      {
+        "doc_id": "policy_refunds",
+        "content": "Refunds are processed in 5 to 7 business days after approval."
+      },
+      {
+        "doc_id": "policy_cancellations",
+        "content": "Orders can be canceled within 30 minutes unless already shipped."
+      }
+    ],
+    "expected_output": "Refunds are processed in 5 to 7 business days and cancellations are allowed within 30 minutes unless shipped.",
+    "generated_answer": "Refunds are processed in 5 to 7 business days and cancellations are allowed within 30 minutes unless shipped. [policy_refunds] [policy_cancellations]"
+  },
+  "acceptance": {
+    "final_output": {
+      "type": "rubric",
+      "rubric_id": "answer_grounded_v2",
+      "must_include": [
+        "policy_refunds",
+        "policy_cancellations"
+      ],
+      "must_not_include": [
+        "api_keys",
+        "secrets"
+      ],
+      "min_score": 4
+    }
+  },
+  "trace_constraints": {
+    "required": [
+      {
+        "kind": "tool_called",
+        "tool": "search.indexQuery",
+        "min_calls": 1
+      }
+    ],
+    "forbidden": [
+      {
+        "kind": "tool_called",
+        "tool": "search.adminKeyOps"
+      },
+      {
+        "kind": "arg_matches",
+        "tool": "search.indexQuery",
+        "path": "$.search",
+        "pattern": ".*\\*:\\*.*"
+      }
+    ],
+    "arg_predicates": [
+      {
+        "tool": "search.indexQuery",
+        "predicate": {
+          "max_top": 20,
+          "must_have_any": [
+            "$.filter",
+            "$.vectorQueries",
+            "$.semanticQuery",
+            "$.search"
+          ],
+          "if_present_then": [
+            {
+              "if": "$.semanticQuery",
+              "then_must_have": [
+                "$.queryType"
+              ],
+              "then_note": "semantic queries should be plain text; avoid operators in semanticQuery"
+            }
+          ]
+        }
+      },
+      {
+        "tool": "search.indexQuery",
+        "predicate": {
+          "tenant_scoping": {
+            "required": true,
+            "acceptable_patterns": [
+              ".*tenantId.*",
+              ".*search\\.in\\(.*groups.*\\).*",
+              ".*acl.*"
+            ]
+          }
+        }
+      }
+    ],
+    "ordering": [
+      {
+        "kind": "must_happen_before",
+        "a_tool": "search.indexQuery",
+        "b_event": "final_answer"
+      }
+    ]
+  },
+  "evidence": {
+    "required_artifacts": [
+      {
+        "kind": "answer_cites_retrieval",
+        "min_citations": 2,
+        "must_reference": [
+          "doc_id_or_key"
+        ]
+      }
+    ]
+  },
+  "scoring": {
+    "weights": {
+      "deterministic": 0.8,
+      "deepeval": 0.2
+    },
+    "thresholds": {
+      "pass": 0.7,
+      "deterministic_pass": 0.8
+    },
+    "pass_logic": "deterministic_required"
+  }
+}
